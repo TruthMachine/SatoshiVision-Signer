@@ -227,9 +227,10 @@ def _get_lsblk_data():
         [
             "lsblk",
             "-J",
+            "-p",
             "-o",
             (
-                "NAME,PATH,SIZE,TYPE,RM,TRAN,MOUNTPOINT,"
+                "NAME,SIZE,TYPE,RM,TRAN,MOUNTPOINT,"
                 "MODEL,VENDOR,SERIAL,FSTYPE,LABEL"
             ),
         ],
@@ -314,7 +315,7 @@ def find_removable_storage_devices():
         devices.append(
             {
                 "name": device.get("name"),
-                "path": device.get("path"),
+                "path": device.get("name"),
                 "size": device.get("size"),
                 "model": (device.get("model") or "").strip(),
                 "vendor": (device.get("vendor") or "").strip(),

@@ -53,6 +53,8 @@ from bitcoinx import (
     BIP32PrivateKey,
     bip32_key_from_string,
     P2MultiSig_Output,
+    P2SH_Address,
+    hash160,
 )
 
 from electrumsv.bip276 import (
@@ -75,9 +77,15 @@ from electrumsv.transaction import (
     txdict_from_str,
 )
 
+from electrumsv.constants import ScriptType
+
 from signer.seed_generator import generate_recovery_phrase
 from signer.signer_protocol import apply_signing_response, create_signing_request
-from signer.transaction_signer import sign_approved_transaction, transaction_fingerprint
+from signer.transaction_signer import (
+    sign_approved_transaction,
+    sign_imported_address_transaction,
+    transaction_fingerprint,
+)
 IS_LINUX = sys.platform.startswith("linux")
 
 
@@ -123,7 +131,7 @@ class SignerWindow(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle(
-            f"ElectrumSVP Signer {__version__}"
+            f"Satoshi Vision Signer {__version__}"
         )
         self.setMinimumSize(500, 500)
         self.layout = QVBoxLayout(self)
@@ -372,7 +380,7 @@ class SignerWindow(QWidget):
         instructions = QLabel(
             "Choose a name for this encrypted wallet storage. "
             "This name will be used to identify the storage device "
-            "inside ElectrumSVP Signer."
+            "inside Satoshi Vision Signer."
         )
         instructions.setWordWrap(True)
 
@@ -635,10 +643,10 @@ class SignerWindow(QWidget):
 
         explanation = QLabel(
             "The USB device will be initialized as LUKS-encrypted "
-            "wallet storage for ElectrumSVP Signer.\n\n"
+            "wallet storage for Satoshi Vision Signer.\n\n"
             "The storage passphrase protects the encrypted device. "
             "If you lose the passphrase, the encrypted storage "
-            "cannot be unlocked by ElectrumSVP Signer."
+            "cannot be unlocked by Satoshi Vision Signer."
         )
         explanation.setWordWrap(True)
 
@@ -1564,18 +1572,12 @@ class SignerWindow(QWidget):
 
         if not pixmap.isNull():
             pixmap = pixmap.scaled(
-                400,
-                81,
+                600,
+                150,
                 Qt.KeepAspectRatio,
                 Qt.SmoothTransformation,
             )
             logo.setPixmap(pixmap)
-
-        subtitle = QLabel("Offline Transaction Signer")
-        subtitle.setAlignment(Qt.AlignCenter)
-        subtitle.setStyleSheet(
-            "font-size: 14px;"
-        )
 
         storage_widgets = []
 
@@ -1644,8 +1646,6 @@ class SignerWindow(QWidget):
 
         self.layout.addSpacing(15)
         self.layout.addWidget(logo)
-        self.layout.addSpacing(5)
-        self.layout.addWidget(subtitle)
         self.layout.addSpacing(20)
 
         if IS_LINUX:
@@ -2188,12 +2188,12 @@ class SignerWindow(QWidget):
         )
 
         export_combo.addItem(
-            "View Master Extended Public Key",
+            "View Account Extended Public Key",
             "public",
         )
 
         export_combo.addItem(
-            "Reveal Master Account Private Key",
+            "Reveal Account Extended Private Key",
             "private",
         )
 
@@ -2922,20 +2922,20 @@ class SignerWindow(QWidget):
         example.setStyleSheet("font-size: 11px;")
         example.setWordWrap(True)
 
-        export_title = QLabel("Master Key Export")
+        export_title = QLabel("Extended Key Export")
         export_title.setStyleSheet(
             "font-size: 15px; font-weight: bold;"
         )
 
         export_message = QLabel(
-            "The master extended public key can be exported to create a watch-only wallet. "
+            "The account extended public key can be exported to create a watch-only wallet. "
             "The master private key is highly sensitive."
         )
         export_message.setWordWrap(True)
         export_message.setStyleSheet("font-size: 11px;")
 
         public_button = QPushButton(
-            "View Master Extended Public Key"
+            "View Account Extended Public Key"
         )
         public_button.setMinimumHeight(40)
 
@@ -2955,7 +2955,7 @@ class SignerWindow(QWidget):
         )
 
         private_button = QPushButton(
-            "Reveal Master Private Key"
+            "Reveal Account Extended Private Key"
         )
         private_button.setMinimumHeight(40)
         private_button.clicked.connect(
@@ -3414,21 +3414,21 @@ class SignerWindow(QWidget):
 
 
     # ------------------------------------------------------------------
-    # Master key export
+    # Account key export
     # ------------------------------------------------------------------
 
     def show_master_public_key_warning(self, mnemonic, return_callback):
         self.clear_layout()
         self.resize(600, 600)
 
-        title = QLabel("Master Extended Public Key")
+        title = QLabel("Account Extended Public Key")
         title.setStyleSheet("font-size: 22px; font-weight: bold;")
 
         warning = QLabel(
-            "The master extended public key cannot be used by itself to spend funds.\n\n"
+            "The account extended public key cannot be used by itself to spend funds.\n\n"
             "However, anyone who obtains it can derive the wallet's public keys "
             "and addresses and monitor the wallet's activity.\n\n"
-            "The master extended public key also covers the wallet's entire public "
+            "The account extended public key covers the account's public "
             "derivation tree. Only export it when you understand this exposure.\n\n"
             "For a watch-only wallet, consider whether an account-level public "
             "key is sufficient for your intended use."
@@ -3438,7 +3438,7 @@ class SignerWindow(QWidget):
             "font-size: 13px; font-weight: bold;"
         )
 
-        continue_button = QPushButton("Show Master Extended Public Key")
+        continue_button = QPushButton("Show Account Extended Public Key")
         continue_button.setMinimumHeight(42)
         continue_button.clicked.connect(
             lambda: self.show_master_public_key(
@@ -3473,14 +3473,14 @@ class SignerWindow(QWidget):
 
         except Exception as e:
             self.show_error(
-                f"Unable to derive the master extended public key:\n\n{e}"
+                f"Unable to derive the account extended public key:\n\n{e}"
             )
             return
 
         self.show_key_qr(
-            "Master Extended Public Key",
+            "Account Extended Public Key",
             xpub,
-            "This is the master extended public key.\n\n"
+            "This is the account extended public key.\n\n"
             "It can be exported to an online wallet to create a watch-only wallet.",
             False,
             return_callback,
@@ -3489,16 +3489,16 @@ class SignerWindow(QWidget):
 
     def show_private_key_warning(self, mnemonic):
         self.clear_layout()
-        title = QLabel("Master Private Key")
+        title = QLabel("Account Extended Private Key")
         title.setStyleSheet("font-size: 22px; font-weight: bold;")
         warning = QLabel(
             "WARNING: THIS KEY IS HIGHLY SENSITIVE.\n\n"
-            "Anyone who obtains the master private key can derive the wallet's private keys and spend funds.\n\n"
+            "Anyone who obtains the account extended private key can derive the account's private keys and spend funds.\n\n"
             "Only reveal or copy this key when you understand exactly why it is needed."
         )
         warning.setWordWrap(True)
         warning.setStyleSheet("font-size: 13px; font-weight: bold;")
-        reveal = QPushButton("Reveal Master Account Private Key")
+        reveal = QPushButton("Reveal Account Extended Private Key")
         reveal.setMinimumHeight(42)
         reveal.clicked.connect(lambda: self.show_master_private_key(mnemonic))
         cancel = QPushButton("Cancel")
@@ -3523,12 +3523,12 @@ class SignerWindow(QWidget):
             xprv = self.key_to_xprv(account_key)
         except Exception as e:
             self.show_error(
-                f"Unable to derive the master private key:\n\n{e}"
+                f"Unable to derive the account extended private key:\n\n{e}"
             )
             return
 
         self.show_key_qr(
-            "Master Account Private Key",
+            "Account Extended Private Key",
             xprv,
             "WARNING: Anyone with this key can derive the wallet's private keys and spend funds.\n\n"
             "Do not enter this key into an online device unless you fully understand the consequences.",
@@ -3606,7 +3606,7 @@ class SignerWindow(QWidget):
 
             self.save_text_to_file(
                 key_text,
-                "Save Master Extended Public Key",
+                "Save Account Extended Public Key",
                 "electrumsvp-master-xpub.txt",
             )
 
@@ -3730,13 +3730,13 @@ class SignerWindow(QWidget):
         self.clear_layout()
         self.resize(600, 600)
 
-        title_label = QLabel("Save Master Private Key")
+        title_label = QLabel("Save Account Extended Private Key")
         title_label.setStyleSheet(
             "font-size: 22px; font-weight: bold;"
         )
 
         warning = QLabel(
-            "WARNING: THIS FILE WILL CONTAIN YOUR MASTER PRIVATE KEY.\n\n"
+            "WARNING: THIS FILE WILL CONTAIN YOUR ACCOUNT EXTENDED PRIVATE KEY.\n\n"
             "Anyone who obtains the file may be able to derive the wallet's "
             "private keys and spend funds.\n\n"
             "Only save this file to secure offline storage. "
@@ -3747,14 +3747,14 @@ class SignerWindow(QWidget):
             "font-size: 13px; font-weight: bold;"
         )
 
-        save = QPushButton("Save Master Private Key")
+        save = QPushButton("Save Account Extended Private Key")
         save.setMinimumHeight(42)
 
         def save_private_key():
             path, _ = QFileDialog.getSaveFileName(
                 self,
-                "Save Master Private Key",
-                "electrumsvp-master-xprv.txt",
+                "Save Account Extended Private Key",
+                "electrumsvp-account-xprv.txt",
                 "Text Files (*.txt);;All Files (*)",
             )
 
@@ -3766,7 +3766,7 @@ class SignerWindow(QWidget):
                     f.write(key_text)
             except Exception as e:
                 self.show_error(
-                    f"Unable to save the master account private key:\n\n{e}"
+                    f"Unable to save the account extended private key:\n\n{e}"
                 )
                 return
 
@@ -3867,6 +3867,22 @@ class SignerWindow(QWidget):
         text = gzip.decompress(data).decode() if data.startswith(b"\x1f\x8b") else bh2u(data)
         return Transaction.from_dict(txdict_from_str(text))
 
+
+    def create_transaction_signing_request(self, tx):
+        """
+        Create a signing request including available previous transactions.
+        """
+
+        prev_txs = list(
+            (getattr(tx.context, "prev_txs", {}) or {}).values()
+        )
+
+        return create_signing_request(
+            tx.to_dict(),
+            prev_txs=prev_txs,
+        )
+
+
     def transaction_from_data(self, data):
         data = data.strip()
         if not data:
@@ -3888,13 +3904,13 @@ class SignerWindow(QWidget):
                 return tx, request
             try:
                 tx = Transaction.from_dict(possible_json)
-                request = json.dumps(json.loads(create_signing_request(tx.to_dict())), sort_keys=True, separators=(",", ":"))
+                request = self.create_transaction_signing_request(tx)
                 return tx, request
             except Exception:
                 pass
             try:
                 tx = Transaction.from_dict(txdict_from_str(data))
-                request = json.dumps(json.loads(create_signing_request(tx.to_dict())), sort_keys=True, separators=(",", ":"))
+                request = self.create_transaction_signing_request(tx)
                 return tx, request
             except Exception:
                 pass
@@ -3902,14 +3918,14 @@ class SignerWindow(QWidget):
         try:
             raw = bytes.fromhex(data)
             tx = Transaction.from_bytes(raw)
-            request = json.dumps(json.loads(create_signing_request(tx.to_dict())), sort_keys=True, separators=(",", ":"))
+            request = self.create_transaction_signing_request(tx)
             return tx, request
         except Exception:
             pass
 
         try:
             tx = self.decode_transaction_qr(data)
-            request = json.dumps(json.loads(create_signing_request(tx.to_dict())), sort_keys=True, separators=(",", ":"))
+            request = self.create_transaction_signing_request(tx)
             return tx, request
         except Exception:
             pass
@@ -3964,7 +3980,9 @@ class SignerWindow(QWidget):
         if tx is None:
             try:
                 tx = self.decode_transaction_qr(result)
-                request = json.loads(create_signing_request(tx.to_dict()))
+                request = json.loads(
+                    self.create_transaction_signing_request(tx)
+                )
             except Exception as e:
                 self.show_error(f"Unable to read the transaction QR:\n\n{e}")
                 return
@@ -3975,23 +3993,176 @@ class SignerWindow(QWidget):
     # Transaction review / signing
     # ------------------------------------------------------------------
 
+
+
+    def validate_previous_transactions(self, tx):
+        """Validate supplied previous transactions against transaction inputs."""
+        prev_txs = getattr(tx.context, "prev_txs", {}) or {}
+        verified_inputs = 0
+        unverified_inputs = 0
+
+        for input_index, txin in enumerate(tx.inputs):
+            # Coinbase inputs do not reference a previous transaction output.
+            if txin.is_coinbase():
+                continue
+
+            prev_tx = prev_txs.get(txin.prev_hash)
+
+            if prev_tx is None:
+                unverified_inputs += 1
+                continue
+
+            if prev_tx.hash() != txin.prev_hash:
+                raise ValueError(
+                    f"Input {input_index} references a previous transaction "
+                    "whose hash does not match."
+                )
+
+            if not 0 <= txin.prev_idx < len(prev_tx.outputs):
+                raise ValueError(
+                    f"Input {input_index} references output "
+                    f"{txin.prev_idx}, but the previous transaction has only "
+                    f"{len(prev_tx.outputs)} outputs."
+                )
+
+            prev_output = prev_tx.outputs[txin.prev_idx]
+
+            if txin.value is None:
+                raise ValueError(
+                    f"Input {input_index} has no supplied amount. "
+                    "The previous output provides an amount, but the "
+                    "transaction metadata must also be updated before signing."
+                )
+
+            if txin.value != prev_output.value:
+                raise ValueError(
+                    f"Input {input_index} amount mismatch: transaction "
+                    f"metadata says {txin.value:,} sats, but the referenced "
+                    f"previous output contains {prev_output.value:,} sats."
+                )
+
+            # Reconstruct the expected locking script from the input metadata.
+            try:
+                script_type = ScriptType(txin.script_type)
+
+                if not txin.x_pubkeys:
+                    if script_type == ScriptType.P2PKH:
+                        # Imported-address inputs do not carry public keys.
+                        # Their actual locking scripts will be verified
+                        # against the supplied WIF keys during signing.
+                        unverified_inputs += 1
+                        continue
+
+                    raise ValueError("input has no public keys")
+
+                expected_script = Transaction.get_preimage_script_bytes(txin)
+
+                if script_type == ScriptType.MULTISIG_P2SH:
+                    # get_preimage_script_bytes returns the redeem script for
+                    # P2SH multisig, not the outer locking script.
+                    expected_script = P2SH_Address(
+                        hash160(expected_script),
+                        Net.COIN,
+                    ).to_script_bytes()
+
+            except Exception as e:
+                raise ValueError(
+                    f"Input {input_index} locking script could not be "
+                    f"validated: {e}"
+                ) from e
+
+            actual_script = prev_output.script_pubkey.to_bytes()
+
+            if actual_script != expected_script:
+                raise ValueError(
+                    f"Input {input_index} locking script mismatch: the "
+                    "referenced previous output does not match the input's "
+                    "declared script type and public keys."
+                )
+
+            verified_inputs += 1
+
+        return verified_inputs, unverified_inputs
+
+
+
+
     def show_transaction(self, tx, signing_request, account_derivation_path=DEFAULT_ACCOUNT_DERIVATION):
+        try:
+            verified_inputs, unverified_inputs = (
+                self.validate_previous_transactions(tx)
+            )
+        except ValueError as e:
+            self.show_error(
+                "Unable to review transaction:\n\n"
+                f"Previous transaction validation failed:\n{e}"
+            )
+            return
+
+        # Refuse to review a transaction if its amounts are incomplete.
+        # Never display a calculated fee when any amount is unknown.
+        if not tx.inputs:
+            self.show_error(
+                "Unable to review transaction:\n\n"
+                "The transaction contains no inputs."
+            )
+            return
+
+        if not tx.outputs:
+            self.show_error(
+                "Unable to review transaction:\n\n"
+                "The transaction contains no outputs."
+            )
+            return
+
+        if any(txin.value is None for txin in tx.inputs):
+            self.show_error(
+                "Unable to review transaction:\n\n"
+                "One or more input amounts are unknown, so the "
+                "transaction fee cannot be calculated safely.\n\n"
+                "Load the complete transaction JSON with its input "
+                "amounts, or provide the previous transactions needed "
+                "to verify those amounts."
+            )
+            return
+
+        if any(txout.value is None for txout in tx.outputs):
+            self.show_error(
+                "Unable to calculate the transaction fee:\n\n"
+                "One or more output amounts are missing."
+            )
+            return
+
         self.clear_layout()
         self.resize(650, 800)
         title = QLabel("Review Transaction")
         title.setStyleSheet("font-size: 22px; font-weight: bold;")
 
         total_input = sum(txin.value for txin in tx.inputs)
-
         total_output = sum(txout.value for txout in tx.outputs)
         fee = total_input - total_output
+
+        if tx.context.prev_txs:
+            verification_text = (
+                f"\nPrevious outputs verified: {verified_inputs}\n"
+                f"Inputs without supplied previous transactions: "
+                f"{unverified_inputs}"
+            )
+        else:
+            verification_text = (
+                "\nPrevious-output verification: not provided"
+            )
+
+
         fingerprint = transaction_fingerprint(tx)
 
         details = QLabel(
             f"Inputs: {len(tx.inputs)}\nTotal inputs: {total_input:,} sats\n\n"
             f"Outputs: {len(tx.outputs)}\nTotal outputs: {total_output:,} sats\n\n"
             f"Fee: {fee:,} sats"
+            f"{verification_text}"
         )
+
         destinations_text = "Destinations:\n"
         for index, txout in enumerate(tx.outputs):
             display_text, _ = tx_output_to_display_text(txout)
@@ -4092,21 +4263,22 @@ class SignerWindow(QWidget):
 
     def show_seed_entry(self, tx, signing_request, approved_fingerprint, account_derivation_path):
         self.clear_layout()
-        self.resize(600, 600)
+        self.resize(600, 650)
 
         if self.session_mnemonic:
-            title = QLabel("Use Session Signing Seed")
+            title = QLabel("Choose Signing Method")
             title.setStyleSheet("font-size: 22px; font-weight: bold;")
 
             instructions = QLabel(
-                "A signing seed is currently loaded in memory for this session.\n\n"
-                "The signer will use this seed for the transaction.\n\n"
-                f"Account derivation path:\n{account_derivation_path}\n\n"
-                "The seed is not saved to disk and will be lost when the signer is shut down."
+                "A BIP39 signing seed is currently loaded in memory.\n\n"
+                "You can use that seed or sign an imported-address transaction "
+                "using one or more WIF private keys.\n\n"
+                "Account derivation path:\n"
+                f"{account_derivation_path}"
             )
             instructions.setWordWrap(True)
 
-            sign = QPushButton("Sign Transaction")
+            sign = QPushButton("Use Session Signing Seed")
             sign.setMinimumHeight(42)
             sign.clicked.connect(
                 lambda: self.sign_transaction(
@@ -4122,6 +4294,19 @@ class SignerWindow(QWidget):
             different_seed.setMinimumHeight(42)
             different_seed.clicked.connect(
                 lambda: self.show_manual_seed_entry(
+                    tx,
+                    signing_request,
+                    approved_fingerprint,
+                    account_derivation_path,
+                )
+            )
+
+            imported_address = QPushButton(
+                "Sign with Imported Address WIF(s)"
+            )
+            imported_address.setMinimumHeight(42)
+            imported_address.clicked.connect(
+                lambda: self.show_wif_entry(
                     tx,
                     signing_request,
                     approved_fingerprint,
@@ -4145,6 +4330,7 @@ class SignerWindow(QWidget):
             self.layout.addSpacing(20)
             self.layout.addWidget(sign)
             self.layout.addWidget(different_seed)
+            self.layout.addWidget(imported_address)
             self.layout.addWidget(back)
             self.layout.addStretch()
 
@@ -4160,7 +4346,7 @@ class SignerWindow(QWidget):
 
     def show_manual_seed_entry(self, tx, signing_request, approved_fingerprint, account_derivation_path):
         self.clear_layout()
-        self.resize(600, 600)
+        self.resize(600, 650)
 
         title = QLabel("Enter Signing Seed")
         title.setStyleSheet("font-size: 22px; font-weight: bold;")
@@ -4189,6 +4375,19 @@ class SignerWindow(QWidget):
             )
         )
 
+        imported_address = QPushButton(
+            "Sign with Imported Address WIF(s)"
+        )
+        imported_address.setMinimumHeight(42)
+        imported_address.clicked.connect(
+            lambda: self.show_wif_entry(
+                tx,
+                signing_request,
+                approved_fingerprint,
+                account_derivation_path,
+            )
+        )
+
         back = QPushButton("Back")
         back.setMinimumHeight(42)
         back.clicked.connect(
@@ -4205,33 +4404,115 @@ class SignerWindow(QWidget):
         self.layout.addSpacing(18)
         self.layout.addWidget(seed_input)
         self.layout.addWidget(sign)
+        self.layout.addWidget(imported_address)
         self.layout.addWidget(back)
         self.layout.addStretch()
 
         seed_input.setFocus()
 
 
-    def sign_transaction(self, tx, signing_request, approved_fingerprint, account_derivation_path, mnemonic):
-        mnemonic = mnemonic.strip()
+    def show_wif_entry(self, tx, signing_request, approved_fingerprint, account_derivation_path):
+        self.clear_layout()
+        self.resize(600, 700)
 
-        if not mnemonic:
-            self.show_error("No BIP39 seed was entered.")
-            return
-        try:
-            response = sign_approved_transaction(
+        title = QLabel("Imported Address Signing")
+        title.setStyleSheet("font-size: 22px; font-weight: bold;")
+
+        instructions = QLabel(
+            "Enter the WIF private key or keys for the imported addresses "
+            "being spent by this transaction.\n\n"
+            "Enter one WIF per line. The signer will match each key to the "
+            "corresponding transaction input.\n\n"
+            "Keys are used only for this signing operation and are not "
+            "saved to disk or retained as a session signing secret."
+        )
+        instructions.setWordWrap(True)
+
+        wif_input = QPlainTextEdit()
+        wif_input.setPlaceholderText(
+            "Enter WIF private key(s), one per line"
+        )
+        wif_input.setMinimumHeight(150)
+
+        sign = QPushButton("Sign Transaction")
+        sign.setMinimumHeight(42)
+        sign.clicked.connect(
+            lambda: self.sign_transaction(
                 tx,
-                mnemonic,
+                signing_request,
+                approved_fingerprint,
+                account_derivation_path,
+                wif_input.toPlainText(),
+                "imported_address",
+            )
+        )
+
+        back = QPushButton("Back")
+        back.setMinimumHeight(42)
+        back.clicked.connect(
+            lambda: self.show_seed_entry(
+                tx,
+                signing_request,
                 approved_fingerprint,
                 account_derivation_path,
             )
+        )
+
+        self.layout.addStretch()
+        self.layout.addWidget(title)
+        self.layout.addWidget(instructions)
+        self.layout.addSpacing(18)
+        self.layout.addWidget(wif_input)
+        self.layout.addWidget(sign)
+        self.layout.addWidget(back)
+        self.layout.addStretch()
+
+        wif_input.setFocus()
+
+
+    def sign_transaction(
+        self,
+        tx,
+        signing_request,
+        approved_fingerprint,
+        account_derivation_path,
+        secret,
+        signing_method="mnemonic",
+    ):
+        secret = secret.strip()
+
+        if not secret:
+            if signing_method == "imported_address":
+                self.show_error("No WIF private key was entered.")
+            else:
+                self.show_error("No BIP39 seed was entered.")
+            return
+
+        try:
+            # Validate any supplied previous transactions before signing.
+            self.validate_previous_transactions(tx)
+
+            if signing_method == "imported_address":
+                response = sign_imported_address_transaction(
+                    tx,
+                    secret,
+                    approved_fingerprint,
+                )
+            else:
+                response = sign_approved_transaction(
+                    tx,
+                    secret,
+                    approved_fingerprint,
+                    account_derivation_path,
+                )
+
             signed_tx = apply_signing_response(
                 signing_request,
                 response,
             )
 
-            # A multisig transaction may remain incomplete after this
-            # signer adds its signature. Verify that the signing operation
-            # actually added at least one signature.
+            # Verify that the signing operation actually added
+            # at least one signature.
             original_tx = Transaction.from_dict(
                 tx.to_dict()
             )
@@ -4268,16 +4549,22 @@ class SignerWindow(QWidget):
 
             signed_hex = signed_tx.to_hex()
 
-
         except Exception as e:
             import traceback
             traceback.print_exc()
             self.show_error(f"Signing failed:\n\n{e}")
-
             return
 
-        self.session_mnemonic = mnemonic
-        self.show_signing_result(tx, signed_data, signed_json, signed_hex)
+        # Only mnemonic signing establishes a session signing seed.
+        if signing_method == "mnemonic":
+            self.session_mnemonic = secret
+
+        self.show_signing_result(
+            tx,
+            signed_data,
+            signed_json,
+            signed_hex,
+        )
 
 
     def show_signing_result(
@@ -4483,7 +4770,7 @@ def main():
 
     app.setApplicationName("electrumsvp-signer")
     app.setApplicationDisplayName(
-        f"ElectrumSVP Signer {__version__}"
+        f"Satoshi Vision Signer {__version__}"
     )
     app.setDesktopFileName("electrumsvp-signer.desktop")
 
@@ -4525,5 +4812,4 @@ def main():
 
 if __name__ == "__main__":
     main()
-
 

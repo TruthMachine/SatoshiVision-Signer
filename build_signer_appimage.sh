@@ -22,7 +22,7 @@ SRC_DIR="$PROJECT_DIR/electrumsv"
 SIGNER_DIR="$PROJECT_DIR/signer"
 
 APPIMAGE_TOOL="$PROJECT_DIR/appimagetool-x86_64.AppImage"
-APPIMAGE_NAME="ElectrumSVP_Signer-x86_64.AppImage"
+APPIMAGE_NAME="SatoshiVision_Signer-x86_64.AppImage"
 
 # Application icon.
 # This is the 256x256 square ElectrumSVP Signer icon.
@@ -426,7 +426,7 @@ cp \
 cat > "$APPDIR/electrumsvp-signer.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
-Name=ElectrumSVP Signer
+Name=SatoshiVision Signer
 Comment=Offline Bitcoin SV transaction signer
 Exec=AppRun
 Icon=electrumsvp-signer
@@ -472,7 +472,7 @@ export PYTHONHOME="$HERE/usr"
 # Bundled Python packages
 # ------------------------------------------------------------
 
-export PYTHONPATH="$HERE/usr/lib/python3.9/site-packages:$HERE/electrumsv:$HERE"
+export PYTHONPATH="$HERE/usr/lib/python3.9/site-packages:$HERE"
 
 
 # ------------------------------------------------------------
@@ -644,7 +644,7 @@ echo "========================================"
 env \
     -u PYTHONPATH \
     PYTHONHOME="$APPDIR/usr" \
-    PYTHONPATH="$APPDIR/usr/lib/python3.9/site-packages:$APPDIR/electrumsv:$APPDIR" \
+    PYTHONPATH="$APPDIR/usr/lib/python3.9/site-packages:$APPDIR" \
     LD_LIBRARY_PATH="$APPDIR/usr/lib:$APPDIR/usr/lib/python3.9" \
     "$APPDIR/usr/bin/python3.9" \
     -c "
@@ -676,7 +676,7 @@ echo "========================================"
 env \
     -u PYTHONPATH \
     PYTHONHOME="$APPDIR/usr" \
-    PYTHONPATH="$APPDIR/usr/lib/python3.9/site-packages:$APPDIR/electrumsv:$APPDIR" \
+    PYTHONPATH="$APPDIR/usr/lib/python3.9/site-packages:$APPDIR" \
     LD_LIBRARY_PATH="$APPDIR/usr/lib:$APPDIR/usr/lib/python3.9" \
     "$APPDIR/usr/bin/python3.9" \
     -c "
@@ -713,7 +713,7 @@ echo "=== Checking bundled zxingcpp ==="
 env \
     -u PYTHONPATH \
     PYTHONHOME="$APPDIR/usr" \
-    PYTHONPATH="$APPDIR/usr/lib/python3.9/site-packages:$APPDIR/electrumsv:$APPDIR" \
+    PYTHONPATH="$APPDIR/usr/lib/python3.9/site-packages:$APPDIR" \
     LD_LIBRARY_PATH="$APPDIR/usr/lib:$APPDIR/usr/lib/python3.9" \
     "$APPDIR/usr/bin/python3.9" \
     -c "
@@ -740,7 +740,7 @@ echo "========================================"
     env \
         -u PYTHONPATH \
         PYTHONHOME="$APPDIR/usr" \
-        PYTHONPATH="$APPDIR/usr/lib/python3.9/site-packages:$APPDIR/electrumsv:$APPDIR" \
+        PYTHONPATH="$APPDIR/usr/lib/python3.9/site-packages:$APPDIR" \
         LD_LIBRARY_PATH="$APPDIR/usr/lib:$APPDIR/usr/lib/python3.9" \
         "$APPDIR/usr/bin/python3.9" \
         -c "
@@ -784,30 +784,16 @@ echo "========================================"
 cd "$PROJECT_DIR"
 
 rm -f "$APPIMAGE_NAME"
-rm -f "ElectrumSVP-Signer-x86_64.AppImage"
 
 "$APPIMAGE_TOOL" "$APPDIR"
 
-DEFAULT_APPIMAGE="ElectrumSVP-Signer-x86_64.AppImage"
-
-if [ -f "$DEFAULT_APPIMAGE" ]; then
-
-    cp \
-        "$DEFAULT_APPIMAGE" \
-        "$APPIMAGE_NAME"
-
-elif [ -f "$APPIMAGE_NAME" ]; then
-
-    echo "AppImage already has requested name."
-
-else
-
+if [ ! -f "$APPIMAGE_NAME" ]; then
     echo
     echo "ERROR: AppImage was not created."
     exit 1
-
 fi
 
+echo "✓ AppImage created successfully."
 
 # ===[ FINAL RESULT ]===
 

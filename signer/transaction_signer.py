@@ -1,16 +1,17 @@
 import hashlib
 import json
 
-from bitcoinx import BIP32PrivateKey
+from bitcoinx import BIP32PrivateKey, PrivateKey
 
+from electrumsv.constants import ScriptType
 from electrumsv.keystore import bip39_to_seed
 from electrumsv.networks import Net
 from electrumsv.transaction import (
     Transaction,
+    XPublicKey,
     XPublicKeyType,
     tx_output_to_display_text,
 )
-
 
 DEFAULT_ACCOUNT_DERIVATION_PATH = "m/44'/0'/0'"
 
@@ -552,6 +553,205 @@ def sign_approved_transaction(
         sort_keys=True,
         separators=(",", ":"),
     )
+
+
+def sign_imported_address_transaction(
+    tx,
+    wifs,
+    approved_fingerprint,
+):
+    """
+    Sign a transaction belonging to imported-address accounts.
+
+    When previous transactions are available, inputs are matched
+    against their actual P2PKH locking scripts.
+
+    When a previous transaction is missing, signing is permitted
+    only when exactly one WIF is supplied. Such inputs remain
+    unverified because their actual locking scripts cannot be
+    independently established.
+
+    WIF keys are used only for this signing operation.
+    """
+
+    if isinstance(wifs, str):
+        wifs = wifs.splitlines()
+
+    wifs = [
+        wif.strip()
+        for wif in wifs
+        if wif.strip()
+    ]
+
+    if not wifs:
+        raise ValueError(
+            "At least one WIF private key is required."
+        )
+
+    current_fingerprint = transaction_fingerprint(tx)
+
+    if current_fingerprint != approved_fingerprint:
+        raise ValueError(
+            "Transaction fingerprint does not match "
+            "the approved transaction."
+        )
+
+    # Parse and deduplicate supplied keys.
+    keys_by_script = {}
+
+    for key_index, wif in enumerate(wifs, start=1):
+        try:
+            private_key = PrivateKey.from_text(wif)
+        except Exception:
+            raise ValueError(
+                f"Invalid WIF private key at entry {key_index}."
+            )
+
+        public_key = private_key.public_key
+        locking_script = public_key.P2PKH_script().to_bytes()
+
+        if locking_script not in keys_by_script:
+            keys_by_script[locking_script] = (
+                private_key,
+                public_key,
+            )
+
+    prev_txs = getattr(
+        tx.context,
+        "prev_txs",
+        {},
+    ) or {}
+
+    signatures = []
+    public_keys = []
+
+    signed_inputs = 0
+
+    for input_index, txin in enumerate(tx.inputs):
+
+        if txin.is_coinbase():
+            raise ValueError(
+                f"Input {input_index} is a coinbase input."
+            )
+
+        if txin.x_pubkeys:
+            raise ValueError(
+                f"Input {input_index} already contains public keys. "
+                "This signing function is for imported-address inputs."
+            )
+
+        if ScriptType(txin.script_type) != ScriptType.P2PKH:
+            raise ValueError(
+                f"Input {input_index} is not a P2PKH input."
+            )
+
+        if txin.threshold != 1:
+            raise ValueError(
+                f"Input {input_index} has an unsupported signature threshold."
+            )
+
+        if len(txin.signatures) != 1:
+            raise ValueError(
+                f"Input {input_index} has an unexpected signature layout."
+            )
+
+        if txin.signatures[0] != b"\xff":
+            raise ValueError(
+                f"Input {input_index} already contains a signature."
+            )
+
+        if txin.value is None:
+            raise ValueError(
+                f"Input {input_index} has no supplied amount."
+            )
+
+        # Retrieve the previous transaction if one was supplied.
+        prev_tx = prev_txs.get(txin.prev_hash)
+
+        if prev_tx is not None:
+
+            if prev_tx.hash() != txin.prev_hash:
+                raise ValueError(
+                    f"Previous transaction hash mismatch for input {input_index}."
+                )
+
+            if not 0 <= txin.prev_idx < len(prev_tx.outputs):
+                raise ValueError(
+                    f"Previous output index is invalid for input {input_index}."
+                )
+
+            prev_output = prev_tx.outputs[txin.prev_idx]
+
+            if txin.value != prev_output.value:
+                raise ValueError(
+                    f"Previous output value mismatch for input {input_index}."
+                )
+
+            actual_script = prev_output.script_pubkey.to_bytes()
+
+            # Find the WIF whose public key matches this output.
+            matching_key = keys_by_script.get(actual_script)
+
+            if matching_key is None:
+                raise ValueError(
+                    f"No supplied WIF matches input {input_index}."
+                )
+
+        else:
+            # Without the previous output, there is no reliable way
+            # to distinguish between multiple supplied WIF keys.
+            if len(keys_by_script) != 1:
+                raise ValueError(
+                    f"Previous transaction is missing for input "
+                    f"{input_index}. Unverified signing requires "
+                    "exactly one supplied WIF."
+                )
+
+            matching_key = next(iter(keys_by_script.values()))
+
+        private_key, public_key = matching_key
+
+        # Attach the matching raw public key so ElectrumSV's
+        # existing P2PKH preimage and signature code can be used.
+        txin.x_pubkeys = [
+            XPublicKey(
+                pubkey_bytes=public_key.to_bytes()
+            )
+        ]
+
+        signature_with_sighash = tx._sign_txin(
+            txin,
+            private_key.to_bytes(),
+        )
+
+        # The protocol's existing update_signatures() method
+        # appends the SIGHASH byte itself.
+        signatures.append(
+            signature_with_sighash[:-1].hex()
+        )
+
+        public_keys.append(
+            public_key.to_bytes().hex()
+        )
+
+        signed_inputs += 1
+
+    if signed_inputs == 0:
+        raise ValueError(
+            "No signable imported-address inputs were found."
+        )
+
+    return json.dumps(
+        {
+            "protocol": "electrumsvp-signer",
+            "version": 1,
+            "signatures": signatures,
+            "public_keys": public_keys,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+
 
 
 def offline_sign(

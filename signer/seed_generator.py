@@ -7,7 +7,7 @@ SUPPORTED_WORD_COUNTS = (12, 24)
 
 def generate_recovery_phrase(num_words=24):
     """
-    Generate a new BIP39 recovery phrase using ElectrumSVP's
+    Generate a new BIP39 recovery phrase using Satoshi Vision's
     existing secure BIP39 generator.
 
     The generated phrase is validated before being returned.

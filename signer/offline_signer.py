@@ -22,7 +22,7 @@ EXPECTED_XPUB = (
 
 
 def main():
-    print("ElectrumSVP Offline Signer")
+    print("Satoshi Vision Offline Signer")
     print("==========================")
     print()
 
@@ -210,7 +210,7 @@ def main():
 
     root = tk.Tk()
     root.title(
-        "ElectrumSVP Signer Response"
+        "Satoshi Vision Signer Response"
     )
 
     display_size = 400
@@ -236,7 +236,7 @@ def main():
     info = tk.Label(
         root,
         text=(
-            "ElectrumSVP signer response\n"
+            "Satoshi Vison Signer response\n"
             f"{len(response.encode('utf-8'))} bytes"
         ),
         font=("Sans", 12),
@@ -250,4 +250,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

@@ -17,7 +17,7 @@ env/
 *.log
 
 # Local blockchain/header data
-electrumsv/electrumsv/resources/headersloaded/
+electrumsv/resources/headersloaded/
 
 # Test wallet/database data
-electrumsv/electrumsv/tests/data/wallets/
+electrumsv/tests/data/wallets/
